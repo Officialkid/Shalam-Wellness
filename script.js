@@ -182,7 +182,63 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.target === privacyOverlay) closePrivacyModal();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && privacyOverlay.classList.contains('open')) closePrivacyModal();
+    if (e.key === 'Escape' && privacyOverlay && privacyOverlay.classList.contains('open')) closePrivacyModal();
   });
+
+  // === HOMEPAGE LIVE BLOG PREVIEW (CLOUDFLARE R2) ===
+  const homeBlogPreview = document.getElementById('homeBlogPreview');
+  if (homeBlogPreview) {
+    const cfg = window.SHALAM_BLOG_CONFIG || {};
+    const apiBase = cfg.API_BASE_URL || '';
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+    const renderHomeCards = (posts) => {
+      if (!posts || posts.length === 0) {
+        homeBlogPreview.innerHTML = `
+          <div class="service-card" style="grid-column:1/-1;justify-content:space-between;align-items:center;">
+            <div class="service-body">
+              <h3>Shalam Journal is live</h3>
+              <p class="service-desc">New reflections and mental wellness guides by Clare Wamaitha will appear here automatically as soon as they are published.</p>
+            </div>
+            <a href="blog.html" class="service-link">Visit Blog</a>
+          </div>
+        `;
+        return;
+      }
+      homeBlogPreview.innerHTML = posts.slice(0, 3).map(p => {
+        const href = `post.html?slug=${encodeURIComponent(p.slug || p.id)}`;
+        const img = p.coverImage && (p.coverImage.startsWith('http') || p.coverImage.startsWith('data:'))
+          ? p.coverImage
+          : (apiBase && p.coverImage && p.coverImage.startsWith('/media/') ? `${apiBase}${p.coverImage}` : (p.coverImage || 'image/Clare-photo-1.jpeg'));
+        const date = p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        return `
+          <article class="who-card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <a href="${href}" style="display:block;aspect-ratio:16/10;overflow:hidden;background:var(--navy);">
+              <img src="${esc(img)}" alt="${esc(p.title)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;"/>
+            </a>
+            <div style="padding:20px;display:flex;flex-direction:column;gap:8px;flex:1;">
+              <span style="font-size:12px;color:var(--teal);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${esc(p.category || 'Mental Wellness')} · ${esc(date)}</span>
+              <h3 style="margin:0;font-size:19px;"><a href="${href}">${esc(p.title)}</a></h3>
+              <p style="margin:0 0 12px;font-size:14px;flex:1;">${esc(p.excerpt || '')}</p>
+              <a href="${href}" style="color:var(--teal);font-weight:600;font-size:14px;">Read article</a>
+            </div>
+          </article>
+        `;
+      }).join('');
+    };
+
+    if (apiBase) {
+      fetch(`${apiBase}/api/posts`)
+        .then(r => r.ok ? r.json() : { posts: [] })
+        .then(d => renderHomeCards(Array.isArray(d.posts) ? d.posts : []))
+        .catch(() => renderHomeCards([]));
+    } else {
+      try {
+        const local = JSON.parse(localStorage.getItem('sw_blog_posts_v1') || '[]');
+        renderHomeCards(local);
+      } catch (_) {
+        renderHomeCards([]);
+      }
+    }
+  }
 
 });

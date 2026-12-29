@@ -322,8 +322,57 @@ body {
   color: #d6e0ef !important;
 }
 
-[data-theme="dark"] .sp-direct-answer p {
-  color: #e8edf5 !important;
+[data-theme="dark"] .sp-direct-answer p,
+[data-theme="dark"] .sp-direct-answer strong,
+[data-theme="dark"] .crisis-notice strong {
+  color: #f3efe7 !important;
+}
+
+[data-theme="dark"] .crisis-notice {
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .sp-hero .btn-ghost,
+[data-theme="dark"] .hero .btn-ghost,
+[data-theme="dark"] .btn-ghost-white {
+  color: #f3efe7 !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .sp-hero .btn-ghost:hover,
+[data-theme="dark"] .hero .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: var(--sand) !important;
+}
+
+[data-theme="dark"] .btn-primary {
+  color: #0b1224 !important;
+  font-weight: 600;
+}
+
+/* Restored client-requested floating cards — refined styling */
+.float-card {
+  background: rgba(23, 37, 76, 0.78) !important;
+  border: 1px solid rgba(200, 169, 126, 0.38) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  box-shadow: 0 14px 32px rgba(7, 13, 30, 0.36) !important;
+}
+
+.float-card .float-icon {
+  color: var(--sand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.float-card strong {
+  color: #ffffff !important;
+}
+
+.float-card span {
+  color: rgba(243, 239, 231, 0.78) !important;
 }
 
 [data-theme="dark"] input,

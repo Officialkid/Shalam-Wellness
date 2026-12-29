@@ -15,6 +15,12 @@
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Auto-update copyright year (minimum 2027, auto-advances every year)
+  const displayYear = Math.max(2027, new Date().getFullYear());
+  document.querySelectorAll('.js-year').forEach(el => {
+    el.textContent = String(displayYear);
+  });
+
   const navInner = document.querySelector('.navbar .nav-inner');
   if (!navInner || document.getElementById('themeToggleBtn')) return;
 
