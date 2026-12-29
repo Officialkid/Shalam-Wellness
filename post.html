@@ -13,6 +13,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,300&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css"/>
   <link rel="stylesheet" href="blog.css"/>
+  <link rel="stylesheet" href="theme.css"/>
+  <script src="theme.js"></script>
 </head>
 <body>
 
@@ -45,7 +47,15 @@
     <article class="post-container" id="postArticle">
       <a href="blog.html" class="post-back-link">← Back to all articles</a>
       <div id="postContentArea">
-        <p style="color:#64748b;">Loading article...</p>
+        <div aria-hidden="true" style="display:flex;flex-direction:column;gap:16px;margin-top:12px;">
+          <div class="skel-box" style="height:22px;width:140px;border-radius:50px;"></div>
+          <div class="skel-box" style="height:40px;width:85%;"></div>
+          <div class="skel-box" style="height:16px;width:45%;"></div>
+          <div class="skel-box" style="height:340px;width:100%;border-radius:16px;margin:8px 0;"></div>
+          <div class="skel-box" style="height:16px;width:100%;"></div>
+          <div class="skel-box" style="height:16px;width:92%;"></div>
+          <div class="skel-box" style="height:16px;width:78%;"></div>
+        </div>
       </div>
     </article>
   </main>

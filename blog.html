@@ -21,6 +21,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,300&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css"/>
   <link rel="stylesheet" href="blog.css"/>
+  <link rel="stylesheet" href="theme.css"/>
+  <script src="theme.js"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -90,7 +92,12 @@
           <button type="button" class="cat-pill" data-category="Self-Care">Self-Care</button>
         </div>
         <div class="blog-sort-wrap">
-          <input type="search" id="blogSearch" class="blog-search" placeholder="Search articles..."/>
+          <div class="search-unroll" id="searchUnroll">
+            <button type="button" class="search-unroll-btn" id="searchUnrollBtn" aria-label="Search articles" title="Search articles">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <input type="search" id="blogSearch" class="blog-search" placeholder="Search articles..."/>
+          </div>
           <select id="blogSort" class="blog-sort" aria-label="Sort articles">
             <option value="latest">Latest First</option>
             <option value="oldest">Oldest First</option>
@@ -99,7 +106,34 @@
       </div>
 
       <div class="blog-grid" id="blogGrid">
-        <!-- Populated by blog.js -->
+        <!-- Skeleton loading handoff while fetching from Cloudflare R2 -->
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skel-box skel-img"></div>
+          <div class="skel-body">
+            <div class="skel-box" style="height:12px;width:45%;"></div>
+            <div class="skel-box" style="height:22px;width:90%;"></div>
+            <div class="skel-box" style="height:14px;width:100%;"></div>
+            <div class="skel-box" style="height:14px;width:72%;"></div>
+          </div>
+        </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skel-box skel-img"></div>
+          <div class="skel-body">
+            <div class="skel-box" style="height:12px;width:40%;"></div>
+            <div class="skel-box" style="height:22px;width:85%;"></div>
+            <div class="skel-box" style="height:14px;width:100%;"></div>
+            <div class="skel-box" style="height:14px;width:68%;"></div>
+          </div>
+        </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skel-box skel-img"></div>
+          <div class="skel-body">
+            <div class="skel-box" style="height:12px;width:48%;"></div>
+            <div class="skel-box" style="height:22px;width:88%;"></div>
+            <div class="skel-box" style="height:14px;width:96%;"></div>
+            <div class="skel-box" style="height:14px;width:60%;"></div>
+          </div>
+        </div>
       </div>
 
       <div class="blog-empty" id="blogEmpty" hidden>

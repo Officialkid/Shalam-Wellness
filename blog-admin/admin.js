@@ -602,7 +602,10 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="admin-post-actions">
           <button type="button" class="btn-edit" data-id="${escapeHtml(p.id)}">Edit</button>
-          <button type="button" class="btn-delete" data-id="${escapeHtml(p.id)}">Delete</button>
+          <button type="button" class="btn-hold-delete" data-id="${escapeHtml(p.id)}" title="Press and hold to delete">
+            <span class="hold-fill"></span>
+            <span class="hold-label">Hold to delete</span>
+          </button>
         </div>
       </div>
     `).join('');
@@ -627,20 +630,44 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
-    adminPostsList.querySelectorAll('.btn-delete').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Are you sure you want to delete this article?')) return;
-        const id = btn.dataset.id;
-        if (IS_LIVE) {
-          await fetch(`${CFG.API_BASE_URL}/api/posts/${encodeURIComponent(id)}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${getAuthToken()}` }
-          });
-        } else {
-          saveLocalPosts(getLocalPosts().filter(p => p.id !== id));
+    // Hold-to-Delete Safeguard (1.1s press prevents accidental deletion)
+    adminPostsList.querySelectorAll('.btn-hold-delete').forEach(btn => {
+      let holdTimer = null;
+      const label = btn.querySelector('.hold-label');
+
+      const cancelHold = () => {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
         }
-        refreshPosts();
-      });
+        btn.classList.remove('holding');
+        if (label) label.textContent = 'Hold to delete';
+      };
+
+      const startHold = (e) => {
+        e.preventDefault();
+        btn.classList.add('holding');
+        if (label) label.textContent = 'Keep holding...';
+        holdTimer = setTimeout(async () => {
+          holdTimer = null;
+          if (label) label.textContent = 'Deleting...';
+          const id = btn.dataset.id;
+          if (IS_LIVE) {
+            await fetch(`${CFG.API_BASE_URL}/api/posts/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${getAuthToken()}` }
+            });
+          } else {
+            saveLocalPosts(getLocalPosts().filter(p => p.id !== id));
+          }
+          refreshPosts();
+        }, 1100);
+      };
+
+      btn.addEventListener('pointerdown', startHold);
+      btn.addEventListener('pointerup', cancelHold);
+      btn.addEventListener('pointerleave', cancelHold);
+      btn.addEventListener('pointercancel', cancelHold);
     });
   }
 

@@ -184,13 +184,51 @@ document.addEventListener('DOMContentLoaded', () => {
       }).join('');
     }
 
+    const catContainer = document.getElementById('blogCategories');
+    const searchUnroll = document.getElementById('searchUnroll');
+    const searchUnrollBtn = document.getElementById('searchUnrollBtn');
+
+    // Expandable Search Unroll (Video 1 #7)
+    if (searchUnroll && searchUnrollBtn) {
+      searchUnrollBtn.addEventListener('click', () => {
+        const isOpen = searchUnroll.classList.toggle('open');
+        if (isOpen) blogSearch.focus();
+      });
+      blogSearch.addEventListener('blur', () => {
+        if (!blogSearch.value.trim()) searchUnroll.classList.remove('open');
+      });
+    }
+
+    // Gliding Tab Indicator (Video 1 #3)
+    let glideEl = null;
+    function moveGlide(targetBtn) {
+      if (!catContainer || !targetBtn) return;
+      if (!glideEl) {
+        glideEl = document.createElement('span');
+        glideEl.className = 'glide-indicator';
+        catContainer.prepend(glideEl);
+        catContainer.classList.add('has-glide');
+      }
+      glideEl.style.width = `${targetBtn.offsetWidth}px`;
+      glideEl.style.height = `${targetBtn.offsetHeight}px`;
+      glideEl.style.transform = `translate(${targetBtn.offsetLeft}px, ${targetBtn.offsetTop}px)`;
+    }
+
     catButtons.forEach(btn => {
       btn.addEventListener('click', () => {
         catButtons.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         selectedCategory = btn.dataset.category;
+        moveGlide(btn);
         renderList();
       });
+    });
+
+    const initialActive = catContainer && catContainer.querySelector('.cat-pill.active');
+    if (initialActive) requestAnimationFrame(() => moveGlide(initialActive));
+    window.addEventListener('resize', () => {
+      const current = catContainer && catContainer.querySelector('.cat-pill.active');
+      if (current) moveGlide(current);
     });
 
     blogSort.addEventListener('change', renderList);
