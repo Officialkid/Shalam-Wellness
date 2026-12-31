@@ -92,6 +92,7 @@
           <input type="text" id="regRecovery" placeholder="e.g., your favourite city or secret word" required/>
         </div>
         <div class="auth-error" id="registerError" hidden></div>
+        <div class="auth-success" id="registerInfo" hidden></div>
         <button type="submit" class="btn-primary-full" id="registerSubmitBtn">Create Account</button>
       </form>
 
@@ -143,8 +144,9 @@
     <main class="dash-main">
       <!-- NAV TABS -->
       <div class="dash-tabs">
-        <button type="button" class="dash-tab active" data-view="editor" id="tabEditor">✍️ Write Post</button>
-        <button type="button" class="dash-tab" data-view="posts" id="tabPosts">📚 All Posts (<span id="postCount">0</span>)</button>
+        <button type="button" class="dash-tab active" data-view="editor" id="tabEditor">Write Post</button>
+        <button type="button" class="dash-tab" data-view="posts" id="tabPosts">All Posts (<span id="postCount">0</span>)</button>
+        <button type="button" class="dash-tab" data-view="superadmin" id="tabSuperAdmin" hidden>Super Admin · <span id="subCountBadge">0</span> Subscribers</button>
       </div>
 
       <!-- EDITOR VIEW -->
@@ -209,6 +211,11 @@
             <div id="postEditor" class="rich-editor" contenteditable="true" data-placeholder="Start writing your article here..."></div>
           </div>
 
+          <label class="notify-toggle" id="notifyToggleWrap" hidden>
+            <input type="checkbox" id="notifySubscribersCheck" checked/>
+            <span id="notifySubscribersLabel">Notify subscribers by email when published</span>
+          </label>
+
           <div class="form-status" id="publishStatus" hidden></div>
 
           <div class="editor-footer">
@@ -224,6 +231,28 @@
           <button type="button" class="btn-small-primary" id="newPostFromListBtn">+ New Post</button>
         </div>
         <div class="admin-posts-list" id="adminPostsList"></div>
+      </section>
+
+      <!-- SUPER ADMIN ONLY: SUBSCRIBERS & TEAM APPROVALS -->
+      <section class="dash-panel" id="superAdminView" hidden>
+        <div class="panel-header">
+          <h2>Super Admin — Subscribers &amp; Access</h2>
+        </div>
+
+        <div class="sa-stats">
+          <div class="sa-stat-box">
+            <span class="sa-stat-num" id="saSubCount">0</span>
+            <span class="sa-stat-label">Active Email Subscribers</span>
+          </div>
+          <div class="sa-stat-box">
+            <span class="sa-stat-num" id="saPendingCount">0</span>
+            <span class="sa-stat-label">Pending Account Requests</span>
+          </div>
+        </div>
+
+        <h3 class="sa-section-title">Account Access Requests &amp; Team</h3>
+        <p class="sa-hint">Only approved accounts can sign in or publish articles. No one else can join without your approval.</p>
+        <div class="admin-posts-list" id="adminUsersList"></div>
       </section>
     </main>
   </div>

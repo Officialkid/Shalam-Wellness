@@ -782,6 +782,21 @@
       <div style="text-align:center;margin-top:32px;">
         <a href="blog.html" class="btn btn-primary">Explore All Articles</a>
       </div>
+      <div class="sw-subscribe-card" style="max-width:740px;margin:40px auto 0;">
+        <h3>Subscribe to Shalam Journal</h3>
+        <p>Get notified by email whenever Clare publishes a new mental wellness article. No spam — unsubscribe anytime.</p>
+        <form class="sw-subscribe-form" novalidate>
+          <div class="sw-sub-row">
+            <input type="email" placeholder="Enter your email address" required autocomplete="email" aria-label="Email address"/>
+            <button type="submit" class="btn btn-primary">Subscribe</button>
+          </div>
+          <label class="sw-sub-consent">
+            <input type="checkbox" required/>
+            <span>I agree to receive blog update emails and accept the <a href="privacy-policy.html">Privacy &amp; Cookie Policy</a>.</span>
+          </label>
+          <div class="sw-sub-msg" hidden></div>
+        </form>
+      </div>
     </div>
   </section>
 
@@ -917,5 +932,6 @@
 
   <script src="blog-config.js" defer></script>
   <script src="script.js" defer></script>
+  <script src="subscribe.js" defer></script>
 </body>
 </html>

@@ -44,8 +44,14 @@
   </url>
   <url>
     <loc>https://www.shalamwellness.co.ke/blog.html</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.shalamwellness.co.ke/privacy-policy.html</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
   </url>
 </urlset>

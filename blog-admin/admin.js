@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const backToLoginBtn = document.getElementById('backToLoginBtn');
   const loginError = document.getElementById('loginError');
   const registerError = document.getElementById('registerError');
+  const registerInfo = document.getElementById('registerInfo');
   const resetError = document.getElementById('resetError');
   const resetSuccess = document.getElementById('resetSuccess');
   const dashUserLabel = document.getElementById('dashUserLabel');
@@ -87,9 +88,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const tabEditor = document.getElementById('tabEditor');
   const tabPosts = document.getElementById('tabPosts');
+  const tabSuperAdmin = document.getElementById('tabSuperAdmin');
   const editorView = document.getElementById('editorView');
   const postsView = document.getElementById('postsView');
+  const superAdminView = document.getElementById('superAdminView');
   const postCount = document.getElementById('postCount');
+  const subCountBadge = document.getElementById('subCountBadge');
+  const saSubCount = document.getElementById('saSubCount');
+  const saPendingCount = document.getElementById('saPendingCount');
+  const adminUsersList = document.getElementById('adminUsersList');
+  const notifyToggleWrap = document.getElementById('notifyToggleWrap');
+  const notifySubscribersCheck = document.getElementById('notifySubscribersCheck');
+  const notifySubscribersLabel = document.getElementById('notifySubscribersLabel');
   const adminPostsList = document.getElementById('adminPostsList');
 
   const postForm = document.getElementById('postForm');
@@ -242,6 +252,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Could not create account.');
+        if (data.pendingApproval) {
+          if (registerInfo) {
+            registerInfo.textContent = data.message || 'Your account request is pending approval from the Super Admin.';
+            registerInfo.hidden = false;
+          }
+          registerForm.reset();
+          return;
+        }
         setSession(data.token, data.user);
       } else {
         const users = getLocalUsers();
@@ -359,16 +377,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Dashboard views
   function switchView(view) {
-    const isEditor = view === 'editor';
-    tabEditor.classList.toggle('active', isEditor);
-    tabPosts.classList.toggle('active', !isEditor);
-    editorView.hidden = !isEditor;
-    postsView.hidden = isEditor;
-    if (!isEditor) refreshPosts();
+    tabEditor.classList.toggle('active', view === 'editor');
+    tabPosts.classList.toggle('active', view === 'posts');
+    if (tabSuperAdmin) tabSuperAdmin.classList.toggle('active', view === 'superadmin');
+    editorView.hidden = view !== 'editor';
+    postsView.hidden = view !== 'posts';
+    if (superAdminView) superAdminView.hidden = view !== 'superadmin';
+    if (view === 'posts') refreshPosts();
+    if (view === 'superadmin') refreshSuperAdminPanel();
   }
 
   tabEditor.addEventListener('click', () => switchView('editor'));
   tabPosts.addEventListener('click', () => switchView('posts'));
+  if (tabSuperAdmin) {
+    tabSuperAdmin.addEventListener('click', () => switchView('superadmin'));
+  }
   document.getElementById('newPostFromListBtn').addEventListener('click', () => {
     resetEditor();
     switchView('editor');
@@ -486,6 +509,7 @@ document.addEventListener('DOMContentLoaded', () => {
     publishBtn.textContent = 'Publish Post to Blog';
     cancelEditBtn.hidden = true;
     publishStatus.hidden = true;
+    if (notifySubscribersCheck) notifySubscribersCheck.checked = true;
   }
 
   cancelEditBtn.addEventListener('click', resetEditor);
@@ -527,13 +551,16 @@ document.addEventListener('DOMContentLoaded', () => {
         author
       };
 
+      let savedPost = null;
+      const wasEdit = Boolean(editingPostId.value);
+      const shouldNotify = Boolean(!wasEdit && notifyToggleWrap && !notifyToggleWrap.hidden && notifySubscribersCheck && notifySubscribersCheck.checked);
+
       if (IS_LIVE) {
-        const isEdit = Boolean(editingPostId.value);
-        const url = isEdit
+        const url = wasEdit
           ? `${CFG.API_BASE_URL}/api/posts/${encodeURIComponent(editingPostId.value)}`
           : `${CFG.API_BASE_URL}/api/posts`;
         const res = await fetch(url, {
-          method: isEdit ? 'PUT' : 'POST',
+          method: wasEdit ? 'PUT' : 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${getAuthToken()}`
@@ -542,27 +569,57 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to publish post.');
+        savedPost = data.post;
       } else {
         const posts = getLocalPosts();
-        if (editingPostId.value) {
+        if (wasEdit) {
           const idx = posts.findIndex(p => p.id === editingPostId.value);
           if (idx !== -1) {
             posts[idx] = { ...posts[idx], ...payload, updatedAt: new Date().toISOString() };
+            savedPost = posts[idx];
           }
         } else {
-          posts.unshift({
+          savedPost = {
             id: `post-${Date.now()}`,
             slug: `${slugify(title)}-${Date.now().toString().slice(-4)}`,
             ...payload,
             createdAt: new Date().toISOString()
-          });
+          };
+          posts.unshift(savedPost);
         }
         saveLocalPosts(posts);
       }
 
-      const wasEdit = Boolean(editingPostId.value);
+      let notifyNote = '';
+      if (IS_LIVE && shouldNotify && savedPost) {
+        publishBtn.textContent = 'Notifying subscribers...';
+        try {
+          const nRes = await fetch('/api/notify', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${getAuthToken()}`
+            },
+            body: JSON.stringify({ type: 'new_post', post: savedPost })
+          });
+          const nData = await nRes.json();
+          if (nRes.ok) {
+            notifyNote = nData.sent > 0
+              ? ` Email alert sent to ${nData.sent} subscriber${nData.sent === 1 ? '' : 's'}!`
+              : ' (No subscribers to notify yet.)';
+          } else {
+            notifyNote = ` (Article is live, but email alert skipped: ${nData.error || 'check Gmail settings'})`;
+          }
+        } catch (_) {
+          notifyNote = ' (Article is live; email alert could not reach /api/notify.)';
+        }
+      }
+
       resetEditor();
-      showStatus(wasEdit ? '✓ Article updated successfully!' : '✓ Published! Your article is now live on the Blog page.', 'success');
+      showStatus(
+        (wasEdit ? '✓ Article updated successfully!' : '✓ Published! Your article is now live on the Blog page.') + notifyNote,
+        'success'
+      );
       await refreshPosts();
     } catch (err) {
       showStatus(err.message || 'Something went wrong while publishing.', 'error');
@@ -626,6 +683,7 @@ document.addEventListener('DOMContentLoaded', () => {
         publishBtn.textContent = 'Save Changes';
         cancelEditBtn.hidden = false;
         publishStatus.hidden = true;
+        if (notifySubscribersCheck) notifySubscribersCheck.checked = false;
         switchView('editor');
       });
     });
@@ -671,12 +729,79 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  async function refreshSuperAdminPanel() {
+    const user = getCurrentUser();
+    const isSuperAdmin = Boolean(user && (!user.role || user.role === 'super_admin'));
+    if (!isSuperAdmin || !IS_LIVE) return;
+
+    try {
+      const [subRes, usrRes] = await Promise.all([
+        fetch(`${CFG.API_BASE_URL}/api/subscribers`, { headers: { Authorization: `Bearer ${getAuthToken()}` } }),
+        fetch(`${CFG.API_BASE_URL}/api/admin/users`, { headers: { Authorization: `Bearer ${getAuthToken()}` } })
+      ]);
+
+      if (subRes.ok) {
+        const subData = await subRes.json();
+        const count = Number(subData.count || 0);
+        if (subCountBadge) subCountBadge.textContent = String(count);
+        if (saSubCount) saSubCount.textContent = String(count);
+        if (notifySubscribersLabel) {
+          notifySubscribersLabel.textContent = `Notify ${count} subscriber${count === 1 ? '' : 's'} by email when published`;
+        }
+      }
+
+      if (usrRes.ok && adminUsersList) {
+        const usrData = await usrRes.json();
+        const users = Array.isArray(usrData.users) ? usrData.users : [];
+        const pending = users.filter(u => u.status !== 'approved');
+        if (saPendingCount) saPendingCount.textContent = String(pending.length);
+
+        adminUsersList.innerHTML = users.map(u => `
+          <div class="admin-post-row">
+            <div class="admin-post-info">
+              <h4>${escapeHtml(u.name)} <span class="status-chip ${u.status === 'approved' ? 'approved' : 'pending'}">${escapeHtml(u.role === 'super_admin' ? 'Super Admin' : u.status)}</span></h4>
+              <div class="admin-post-meta">${escapeHtml(u.email)}</div>
+            </div>
+            <div class="admin-post-actions">
+              ${u.status !== 'approved' ? `<button type="button" class="btn-approve" data-approve-id="${escapeHtml(u.id)}">Approve</button>` : ''}
+              ${u.role !== 'super_admin' ? `<button type="button" class="btn-delete" data-remove-id="${escapeHtml(u.id)}">${u.status === 'approved' ? 'Revoke' : 'Reject'}</button>` : ''}
+            </div>
+          </div>
+        `).join('');
+
+        adminUsersList.querySelectorAll('[data-approve-id]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            await fetch(`${CFG.API_BASE_URL}/api/admin/users/${encodeURIComponent(btn.dataset.approveId)}/approve`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${getAuthToken()}` }
+            });
+            refreshSuperAdminPanel();
+          });
+        });
+
+        adminUsersList.querySelectorAll('[data-remove-id]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            await fetch(`${CFG.API_BASE_URL}/api/admin/users/${encodeURIComponent(btn.dataset.removeId)}`, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${getAuthToken()}` }
+            });
+            refreshSuperAdminPanel();
+          });
+        });
+      }
+    } catch (_) {}
+  }
+
   function enterDashboard() {
     const user = getCurrentUser();
-    dashUserLabel.textContent = user ? `${user.name} (${user.email})` : 'Signed in';
+    const isSuperAdmin = Boolean(user && (!user.role || user.role === 'super_admin'));
+    dashUserLabel.textContent = user ? `${user.name}${isSuperAdmin ? ' · Super Admin' : ''}` : 'Signed in';
+    if (tabSuperAdmin) tabSuperAdmin.hidden = !isSuperAdmin;
+    if (notifyToggleWrap) notifyToggleWrap.hidden = !isSuperAdmin;
     authScreen.hidden = true;
     dashboard.hidden = false;
     refreshPosts();
+    if (isSuperAdmin) refreshSuperAdminPanel();
   }
 
   // Auto-restore login session

@@ -2,13 +2,20 @@
  * Shalam Wellness — Cloudflare Worker API backed by Cloudflare R2
  *
  * R2 Binding required: BLOG_BUCKET
- * Secrets required:
+ * Optional Secrets:
  *   - JWT_SECRET         (any long random string)
- *   - ADMIN_INVITE_CODE  (a code you give Clare when creating her account)
+ *   - ADMIN_INVITE_CODE  (optional fallback recovery code)
+ *
+ * Security model:
+ *   - First registered account automatically becomes `super_admin` (approved).
+ *   - Any subsequent registration is marked `pending` and CANNOT log in, post,
+ *     or view subscribers until explicitly approved by the `super_admin`.
+ *   - Only `super_admin` can view subscribers or approve/reject team accounts.
  */
 
 const POSTS_KEY = 'data/posts.json';
 const USERS_KEY = 'data/users.json';
+const SUBSCRIBERS_KEY = 'data/subscribers.json';
 
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '*';
@@ -33,6 +40,10 @@ function json(data, status = 200, request) {
 // === CRYPTO HELPERS (Web Crypto API — zero dependencies) ===
 function toHex(buffer) {
   return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function randomToken(bytes = 24) {
+  return toHex(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
 function base64UrlEncode(str) {
@@ -94,11 +105,25 @@ async function getJwtSecret(env) {
   return str.length >= 8 ? str : 'shalam-wellness-r2-studio-fallback-secret-2026';
 }
 
+// Always cross-check token against live R2 user record (ensures approved status & role)
 async function requireAuth(request, env) {
   const auth = request.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) return null;
   const secret = await getJwtSecret(env);
-  return await verifyJwt(auth.slice(7), secret);
+  const payload = await verifyJwt(auth.slice(7), secret);
+  if (!payload || !payload.sub) return null;
+
+  const users = await readJson(env.BLOG_BUCKET, USERS_KEY, []);
+  const idx = users.findIndex(u => u.id === payload.sub);
+  if (idx === -1) return null;
+
+  const user = users[idx];
+  // Backwards compatibility: very first user without role/status defaults to super_admin + approved
+  const role = user.role || (idx === 0 ? 'super_admin' : 'editor');
+  const status = user.status || (idx === 0 ? 'approved' : 'pending');
+  if (status !== 'approved') return null;
+
+  return { id: user.id, name: user.name, email: user.email, role, status };
 }
 
 // === R2 JSON HELPERS ===
@@ -125,6 +150,10 @@ function slugify(text) {
     .replace(/(^-|-$)/g, '') || `post-${Date.now()}`;
 }
 
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
@@ -137,7 +166,7 @@ export default {
     try {
       // 1. SERVE IMAGES FROM R2: GET /media/<key>
       if (request.method === 'GET' && path.startsWith('/media/')) {
-        const key = path.slice(1); // media/...
+        const key = path.slice(1);
         const obj = await env.BLOG_BUCKET.get(key);
         if (!obj) return new Response('Not found', { status: 404, headers: corsHeaders(request) });
         const headers = new Headers(corsHeaders(request));
@@ -152,7 +181,69 @@ export default {
         return json({ posts }, 200, request);
       }
 
-      // 3. AUTH: POST /api/auth/register (self-service with Recovery Word)
+      // 2b. PUBLIC: POST /api/subscribe (explicit opt-in consent required)
+      if (request.method === 'POST' && path === '/api/subscribe') {
+        const body = await request.json();
+        const email = (body.email || '').trim().toLowerCase();
+        const consent = Boolean(body.consent);
+
+        if (!isValidEmail(email)) {
+          return json({ error: 'Please enter a valid email address.' }, 400, request);
+        }
+        if (!consent) {
+          return json({ error: 'Please confirm your consent to receive email updates.' }, 400, request);
+        }
+
+        const subs = await readJson(env.BLOG_BUCKET, SUBSCRIBERS_KEY, []);
+        const existing = subs.find(s => s.email === email);
+        if (existing) {
+          return json({ ok: true, alreadySubscribed: true, email: existing.email, token: existing.token }, 200, request);
+        }
+
+        const record = {
+          email,
+          token: randomToken(24),
+          subscribedAt: new Date().toISOString(),
+          consentGiven: true,
+          consentVersion: '2027-01'
+        };
+        subs.push(record);
+        await writeJson(env.BLOG_BUCKET, SUBSCRIBERS_KEY, subs);
+        return json({ ok: true, alreadySubscribed: false, email: record.email, token: record.token }, 201, request);
+      }
+
+      // 2c. PUBLIC: GET or POST /api/unsubscribe (instant permanent removal)
+      if ((request.method === 'GET' || request.method === 'POST') && path === '/api/unsubscribe') {
+        let token = (url.searchParams.get('token') || '').trim();
+        let email = (url.searchParams.get('email') || '').trim().toLowerCase();
+
+        if (request.method === 'POST') {
+          try {
+            const body = await request.json();
+            if (body.token) token = String(body.token).trim();
+            if (body.email) email = String(body.email).trim().toLowerCase();
+          } catch (_) {}
+        }
+
+        if (!token && !email) {
+          return json({ error: 'Please provide an unsubscribe token or email address.' }, 400, request);
+        }
+
+        const subs = await readJson(env.BLOG_BUCKET, SUBSCRIBERS_KEY, []);
+        const before = subs.length;
+        const remaining = subs.filter(s => {
+          if (token && s.token === token) return false;
+          if (email && s.email === email) return false;
+          return true;
+        });
+
+        if (remaining.length !== before) {
+          await writeJson(env.BLOG_BUCKET, SUBSCRIBERS_KEY, remaining);
+        }
+        return json({ ok: true, removed: before - remaining.length }, 200, request);
+      }
+
+      // 3. AUTH: POST /api/auth/register (First account = Super Admin; others = Pending Approval)
       if (request.method === 'POST' && path === '/api/auth/register') {
         const body = await request.json();
         const name = (body.name || '').trim();
@@ -160,8 +251,8 @@ export default {
         const password = body.password || '';
         const recoveryWord = (body.recoveryWord || '').trim().toLowerCase();
 
-        if (!name || !email || password.length < 6) {
-          return json({ error: 'Name, email, and a password (min 6 chars) are required.' }, 400, request);
+        if (!name || !isValidEmail(email) || password.length < 6) {
+          return json({ error: 'Name, valid email, and a password (min 6 chars) are required.' }, 400, request);
         }
 
         const users = await readJson(env.BLOG_BUCKET, USERS_KEY, []);
@@ -169,12 +260,15 @@ export default {
           return json({ error: 'An account with this email already exists. Please sign in or use Forgot Password.' }, 409, request);
         }
 
+        const isFirstUser = users.length === 0;
         const { salt, hash } = await hashPassword(password);
         const rec = recoveryWord ? await hashPassword(recoveryWord) : null;
         const newUser = {
           id: `u-${Date.now()}`,
           name,
           email,
+          role: isFirstUser ? 'super_admin' : 'editor',
+          status: isFirstUser ? 'approved' : 'pending',
           salt,
           hash,
           recoverySalt: rec ? rec.salt : '',
@@ -184,9 +278,16 @@ export default {
         users.push(newUser);
         await writeJson(env.BLOG_BUCKET, USERS_KEY, users);
 
+        if (!isFirstUser) {
+          return json({
+            pendingApproval: true,
+            message: 'Your account request has been submitted. Only the Shalam Wellness Super Admin can approve new accounts before you can sign in.'
+          }, 202, request);
+        }
+
         const secret = await getJwtSecret(env);
-        const token = await signJwt({ sub: newUser.id, email: newUser.email, name: newUser.name }, secret);
-        return json({ token, user: { id: newUser.id, name: newUser.name, email: newUser.email } }, 201, request);
+        const token = await signJwt({ sub: newUser.id, email: newUser.email, name: newUser.name, role: newUser.role }, secret);
+        return json({ token, user: { id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role } }, 201, request);
       }
 
       // 4. AUTH: POST /api/auth/login
@@ -196,18 +297,33 @@ export default {
         const password = body.password || '';
 
         const users = await readJson(env.BLOG_BUCKET, USERS_KEY, []);
-        const user = users.find(u => u.email === email);
-        if (!user) return json({ error: 'Invalid email or password.' }, 401, request);
+        const idx = users.findIndex(u => u.email === email);
+        if (idx === -1) return json({ error: 'Invalid email or password.' }, 401, request);
 
+        const user = users[idx];
         const { hash } = await hashPassword(password, user.salt);
         if (hash !== user.hash) return json({ error: 'Invalid email or password.' }, 401, request);
 
+        const role = user.role || (idx === 0 ? 'super_admin' : 'editor');
+        const status = user.status || (idx === 0 ? 'approved' : 'pending');
+
+        if (status !== 'approved') {
+          return json({ error: 'Your account is pending approval from the Shalam Wellness Super Admin.' }, 403, request);
+        }
+
+        // Persist upgraded role/status for legacy first user if missing
+        if (!user.role || !user.status) {
+          users[idx].role = role;
+          users[idx].status = status;
+          await writeJson(env.BLOG_BUCKET, USERS_KEY, users);
+        }
+
         const secret = await getJwtSecret(env);
-        const token = await signJwt({ sub: user.id, email: user.email, name: user.name }, secret);
-        return json({ token, user: { id: user.id, name: user.name, email: user.email } }, 200, request);
+        const token = await signJwt({ sub: user.id, email: user.email, name: user.name, role }, secret);
+        return json({ token, user: { id: user.id, name: user.name, email: user.email, role } }, 200, request);
       }
 
-      // 4b. AUTH: POST /api/auth/reset-password (self-service via Recovery Word)
+      // 4b. AUTH: POST /api/auth/reset-password
       if (request.method === 'POST' && path === '/api/auth/reset-password') {
         const body = await request.json();
         const email = (body.email || '').trim().toLowerCase();
@@ -223,12 +339,16 @@ export default {
         if (idx === -1) return json({ error: 'No account found with that email.' }, 404, request);
 
         const user = users[idx];
+        const status = user.status || (idx === 0 ? 'approved' : 'pending');
+        if (status !== 'approved') {
+          return json({ error: 'Your account is pending Super Admin approval.' }, 403, request);
+        }
+
         let verified = false;
         if (user.recoverySalt && user.recoveryHash) {
           const check = await hashPassword(recoveryWord, user.recoverySalt);
           verified = check.hash === user.recoveryHash;
         }
-        // Fallback: allow ADMIN_INVITE_CODE if user registered before recovery word existed
         if (!verified && env.ADMIN_INVITE_CODE && recoveryWord === String(env.ADMIN_INVITE_CODE).trim().toLowerCase()) {
           verified = true;
         }
@@ -241,12 +361,80 @@ export default {
         users[idx].hash = hash;
         await writeJson(env.BLOG_BUCKET, USERS_KEY, users);
 
+        const role = user.role || (idx === 0 ? 'super_admin' : 'editor');
         const secret = await getJwtSecret(env);
-        const token = await signJwt({ sub: user.id, email: user.email, name: user.name }, secret);
-        return json({ token, user: { id: user.id, name: user.name, email: user.email } }, 200, request);
+        const token = await signJwt({ sub: user.id, email: user.email, name: user.name, role }, secret);
+        return json({ token, user: { id: user.id, name: user.name, email: user.email, role } }, 200, request);
       }
 
-      // 5. PROTECTED: POST /api/upload (uploads cover image to R2)
+      // 4c. AUTH: GET /api/auth/verify (used by Vercel /api/notify to verify Bearer token)
+      if (request.method === 'GET' && path === '/api/auth/verify') {
+        const authUser = await requireAuth(request, env);
+        if (!authUser) return json({ error: 'Unauthorized' }, 401, request);
+        return json({ ok: true, user: authUser }, 200, request);
+      }
+
+      // 5. SUPER ADMIN ONLY: GET /api/subscribers
+      if (request.method === 'GET' && path === '/api/subscribers') {
+        const authUser = await requireAuth(request, env);
+        if (!authUser) return json({ error: 'Unauthorized' }, 401, request);
+        if (authUser.role !== 'super_admin') {
+          return json({ error: 'Forbidden — Super Admin access required.' }, 403, request);
+        }
+        const subs = await readJson(env.BLOG_BUCKET, SUBSCRIBERS_KEY, []);
+        return json({ count: subs.length, subscribers: subs }, 200, request);
+      }
+
+      // 5b. SUPER ADMIN ONLY: GET /api/admin/users (view approved & pending accounts)
+      if (request.method === 'GET' && path === '/api/admin/users') {
+        const authUser = await requireAuth(request, env);
+        if (!authUser) return json({ error: 'Unauthorized' }, 401, request);
+        if (authUser.role !== 'super_admin') {
+          return json({ error: 'Forbidden — Super Admin access required.' }, 403, request);
+        }
+        const users = await readJson(env.BLOG_BUCKET, USERS_KEY, []);
+        const safeUsers = users.map((u, i) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role || (i === 0 ? 'super_admin' : 'editor'),
+          status: u.status || (i === 0 ? 'approved' : 'pending'),
+          createdAt: u.createdAt
+        }));
+        return json({ users: safeUsers }, 200, request);
+      }
+
+      // 5c. SUPER ADMIN ONLY: POST /api/admin/users/:id/approve
+      if (request.method === 'POST' && path.startsWith('/api/admin/users/') && path.endsWith('/approve')) {
+        const authUser = await requireAuth(request, env);
+        if (!authUser || authUser.role !== 'super_admin') {
+          return json({ error: 'Forbidden — Super Admin access required.' }, 403, request);
+        }
+        const id = decodeURIComponent(path.slice('/api/admin/users/'.length, -'/approve'.length));
+        const users = await readJson(env.BLOG_BUCKET, USERS_KEY, []);
+        const idx = users.findIndex(u => u.id === id);
+        if (idx === -1) return json({ error: 'User not found.' }, 404, request);
+        users[idx].status = 'approved';
+        await writeJson(env.BLOG_BUCKET, USERS_KEY, users);
+        return json({ ok: true }, 200, request);
+      }
+
+      // 5d. SUPER ADMIN ONLY: DELETE /api/admin/users/:id (reject or revoke editor)
+      if (request.method === 'DELETE' && path.startsWith('/api/admin/users/')) {
+        const authUser = await requireAuth(request, env);
+        if (!authUser || authUser.role !== 'super_admin') {
+          return json({ error: 'Forbidden — Super Admin access required.' }, 403, request);
+        }
+        const id = decodeURIComponent(path.slice('/api/admin/users/'.length));
+        if (id === authUser.id) {
+          return json({ error: 'Cannot delete the Super Admin account.' }, 400, request);
+        }
+        const users = await readJson(env.BLOG_BUCKET, USERS_KEY, []);
+        await writeJson(env.BLOG_BUCKET, USERS_KEY, users.filter(u => u.id !== id));
+        return json({ deleted: true }, 200, request);
+      }
+
+      // 6. PROTECTED: POST /api/upload
       if (request.method === 'POST' && path === '/api/upload') {
         const authUser = await requireAuth(request, env);
         if (!authUser) return json({ error: 'Unauthorized' }, 401, request);
@@ -267,7 +455,7 @@ export default {
         return json({ url: publicUrl, key }, 201, request);
       }
 
-      // 6. PROTECTED: POST /api/posts (create post)
+      // 7. PROTECTED: POST /api/posts
       if (request.method === 'POST' && path === '/api/posts') {
         const authUser = await requireAuth(request, env);
         if (!authUser) return json({ error: 'Unauthorized' }, 401, request);
@@ -290,7 +478,7 @@ export default {
         return json({ post: newPost }, 201, request);
       }
 
-      // 7. PROTECTED: PUT /api/posts/:id (update post)
+      // 8. PROTECTED: PUT /api/posts/:id
       if (request.method === 'PUT' && path.startsWith('/api/posts/')) {
         const authUser = await requireAuth(request, env);
         if (!authUser) return json({ error: 'Unauthorized' }, 401, request);
@@ -314,7 +502,7 @@ export default {
         return json({ post: posts[idx] }, 200, request);
       }
 
-      // 8. PROTECTED: DELETE /api/posts/:id (delete post)
+      // 9. PROTECTED: DELETE /api/posts/:id
       if (request.method === 'DELETE' && path.startsWith('/api/posts/')) {
         const authUser = await requireAuth(request, env);
         if (!authUser) return json({ error: 'Unauthorized' }, 401, request);

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Unsubscribe — Shalam Journal | Shalam Wellness</title>
+  <meta name="robots" content="noindex, follow"/>
+  <link rel="icon" href="/favicon.ico" sizes="any"/>
+  <link rel="icon" type="image/png" href="/image/favicon-48.png" sizes="48x48"/>
+  <link rel="apple-touch-icon" href="/image/apple-touch-icon.png"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css"/>
+  <link rel="stylesheet" href="theme.css"/>
+  <script src="theme.js"></script>
+</head>
+<body style="min-height:100vh;display:flex;flex-direction:column;">
+  <nav class="navbar scrolled" id="navbar">
+    <div class="container nav-inner">
+      <a href="index.html" class="nav-logo">
+        <img src="image/logo-web.png" alt="Shalam Wellness logo" class="nav-logo-img" width="40" height="40"/>
+        <span class="logo-text">Shalam <em>Wellness</em></span>
+      </a>
+      <a href="blog.html" class="btn btn-nav">Back to Blog</a>
+    </div>
+  </nav>
+
+  <main style="flex:1;display:flex;align-items:center;justify-content:center;padding:120px 20px 72px;">
+    <div class="who-card" style="max-width:520px;width:100%;padding:36px 30px;text-align:center;">
+      <h1 style="font-family:var(--font-display);font-size:28px;margin-bottom:12px;">Unsubscribe from Shalam Journal</h1>
+      <p id="unsubStatus" style="font-size:15px;line-height:1.7;margin-bottom:22px;">Enter your email address below to immediately remove yourself from Shalam Journal email alerts.</p>
+
+      <form id="manualUnsubForm" style="display:flex;flex-direction:column;gap:12px;text-align:left;">
+        <label for="unsubEmail" style="font-size:13px;font-weight:600;">Email Address</label>
+        <input type="email" id="unsubEmail" placeholder="you@example.com" required style="padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);font-size:15px;font-family:inherit;"/>
+        <button type="submit" class="btn btn-primary" id="unsubSubmitBtn" style="width:100%;justify-content:center;margin-top:4px;">Unsubscribe Immediately</button>
+      </form>
+
+      <div id="unsubDone" hidden style="margin-top:18px;">
+        <p style="font-weight:600;color:var(--teal);margin-bottom:18px;">✓ You have been permanently unsubscribed. You will no longer receive blog notification emails from Shalam Wellness.</p>
+        <a href="index.html" class="btn btn-primary" style="justify-content:center;">Return to Shalam Wellness</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-bottom" style="border-top:none;">
+      <div class="container footer-bottom-inner">
+        <p>© <span class="js-year">2027</span> Shalam Wellness. All rights reserved.</p>
+        <p><a href="privacy-policy.html" style="color:var(--light-teal);">Privacy &amp; Cookie Policy</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="blog-config.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const cfg = window.SHALAM_BLOG_CONFIG || {};
+      const apiBase = cfg.API_BASE_URL || '';
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('token');
+      const statusEl = document.getElementById('unsubStatus');
+      const formEl = document.getElementById('manualUnsubForm');
+      const doneEl = document.getElementById('unsubDone');
+
+      async function doUnsub(payload) {
+        if (!apiBase) {
+          doneEl.hidden = false;
+          formEl.hidden = true;
+          statusEl.hidden = true;
+          return;
+        }
+        const res = await fetch(`${apiBase}/api/unsubscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Could not process unsubscribe right now. Please try again.');
+        doneEl.hidden = false;
+        formEl.hidden = true;
+        statusEl.hidden = true;
+      }
+
+      if (token) {
+        formEl.hidden = true;
+        statusEl.textContent = 'Removing your email from Shalam Journal...';
+        try {
+          await doUnsub({ token });
+        } catch (err) {
+          statusEl.textContent = err.message;
+          formEl.hidden = false;
+        }
+      }
+
+      formEl.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('unsubEmail').value.trim();
+        const btn = document.getElementById('unsubSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Removing...';
+        try {
+          await doUnsub({ email });
+        } catch (err) {
+          statusEl.textContent = err.message;
+          btn.disabled = false;
+          btn.textContent = 'Unsubscribe Immediately';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
